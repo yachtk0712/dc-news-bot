@@ -2,10 +2,13 @@ name: Daily Data Center News
 
 on:
   schedule:
-    # UTC 기준 22:10 = 한국시간(KST) 오전 7:10
-    # (GitHub는 매 정시(0분)에 스케줄이 몰려 지연/누락되기 쉬워서 10분 뒤로 설정)
+    # UTC 기준 22:10 = 한국시간(KST) 오전 7:10 (하루에 딱 한 번만 실행)
     - cron: "10 22 * * *"
   workflow_dispatch: {}   # Actions 탭에서 수동 실행 버튼도 생김
+
+permissions:
+  contents: read
+  actions: write   # 아래 keepalive 스텝(워크플로우 활성 상태 유지)에 필요
 
 jobs:
   send-news:
@@ -31,3 +34,11 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
         run: python fetch_datacenter_news.py
+
+      # GitHub는 60일간 저장소 활동이 없으면 스케줄 워크플로우를 자동으로 끈다.
+      # 매일 실행될 때 API로 워크플로우를 다시 활성화해서 그 타이머를 초기화한다.
+      - name: 스케줄 자동 중단 방지 (keepalive)
+        continue-on-error: true   # 이 스텝이 실패해도 뉴스 발송 결과에는 영향 없음
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable daily-datacenter-news.yml --repo "$GITHUB_REPOSITORY"
